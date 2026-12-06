@@ -710,3 +710,36 @@ button:disabled {
   color: #64748b;
   margin-top: -4px;
 }
+
+
+/* ---------- Telegram Camera ---------- */
+
+#camera-container {
+  margin: 16px 0;
+  width: 100%;
+}
+
+#camera-container[hidden] {
+  display: none;
+}
+
+#camera-preview {
+  display: block;
+  width: 100%;
+  max-height: 65vh;
+  object-fit: contain;
+  background: #111;
+  border-radius: 12px;
+  margin-bottom: 12px;
+}
+
+#camera-open-btn,
+#camera-capture-btn,
+#camera-cancel-btn {
+  width: 100%;
+  margin-top: 10px;
+}
+
+#camera-cancel-btn {
+  background: #777;
+}

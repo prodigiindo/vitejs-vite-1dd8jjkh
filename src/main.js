@@ -18,6 +18,7 @@ let editingTransactionId = null;
 let currentUserId = null;
 let transactions = [];
 let renderToken = 0;
+let cameraStream = null;
 
 /* ---------- Helper ---------- */
 
@@ -290,16 +291,47 @@ async function renderDashboard(session) {
           </div>
         </section>
 
-        <section class="scan-card">
-          <h2>📸 AI Scan Receipt</h2>
-          <p>Foto struk belanja, biarkan AI membaca transaksinya.</p>
+        
+<section class="scan-card">
+<h2>📸 AI Scan Receipt</h2>
+<p>Foto struk belanja, biarkan AI membaca transaksinya.</p>
 
-          <input id="receipt-file" type="file" accept="image/*" capture="environment"/>
+<button id="camera-open-btn" type="button">
+  📷 Ambil Foto dengan Kamera
+</button>
 
-          <button id="scan-btn" type="button">Scan Struk dengan AI</button>
+<div id="camera-container" hidden>
+  <video
+    id="camera-preview"
+    autoplay
+    playsinline
+    muted
+  ></video>
 
-          <div id="scan-message" class="message"></div>
-        </section>
+  <button id="camera-capture-btn" type="button">
+    Ambil Foto
+  </button>
+
+  <button id="camera-cancel-btn" type="button">
+    Tutup Kamera
+  </button>
+</div>
+
+<p>Atau pilih foto dari galeri:</p>
+
+<input
+  id="receipt-file"
+  type="file"
+  accept="image/*"
+/>
+
+<button id="scan-btn" type="button">
+  Scan Struk dengan AI
+</button>
+
+<div id="scan-message" class="message"></div>
+</section>
+
 
         <h2>Tambah Transaksi</h2>
 
@@ -351,7 +383,13 @@ async function renderDashboard(session) {
   document.querySelector('#transaction-form').onsubmit = handleTransaction;
   document.querySelector('#cancel-edit-btn').onclick = cancelEdit;
   document.querySelector('#transaction-list').onclick = handleTransactionAction;
-  document.querySelector('#scan-btn').onclick = handleReceiptScan;
+  document.querySelector('#scan-btn').onclick = () => handleReceiptScan();
+
+document.querySelector('#camera-open-btn').onclick = openCamera;
+
+document.querySelector('#camera-capture-btn').onclick = capturePhoto;
+
+document.querySelector('#camera-cancel-btn').onclick = closeCamera;
 
   // Cukup hitung ulang dari data yang sudah dimuat, tidak perlu query lagi.
   document.querySelector('#analytics-period').onchange = () => {
@@ -373,14 +411,108 @@ async function renderDashboard(session) {
   await loadTransactions();
 }
 
+
+/* ---------- Kamera ---------- */
+
+async function openCamera() {
+  const container = document.querySelector('#camera-container');
+  const video = document.querySelector('#camera-preview');
+  const openButton = document.querySelector('#camera-open-btn');
+  const message = document.querySelector('#scan-message');
+
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error(
+        'Kamera tidak didukung oleh browser atau Telegram di perangkat ini.'
+      );
+    }
+
+    openButton.disabled = true;
+    message.className = 'message';
+    message.textContent = 'Membuka kamera...';
+
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: { ideal: 'environment' },
+      },
+      audio: false,
+    });
+
+    video.srcObject = cameraStream;
+    container.hidden = false;
+
+    await video.play();
+
+    message.textContent = '';
+  } catch (error) {
+    closeCamera();
+
+    message.className = 'message error';
+    message.textContent =
+      'Gagal membuka kamera: ' + error.message;
+
+    console.error('Camera error:', error);
+  } finally {
+    openButton.disabled = false;
+  }
+}
+
+function closeCamera() {
+  if (cameraStream) {
+    cameraStream.getTracks().forEach((track) => track.stop());
+    cameraStream = null;
+  }
+
+  const video = document.querySelector('#camera-preview');
+  const container = document.querySelector('#camera-container');
+
+  if (video) video.srcObject = null;
+  if (container) container.hidden = true;
+}
+
+async function capturePhoto() {
+  const video = document.querySelector('#camera-preview');
+
+  if (!video || !video.videoWidth || !video.videoHeight) {
+    alert('Kamera belum siap. Silakan tunggu sebentar.');
+    return;
+  }
+
+  const canvas = document.createElement('canvas');
+
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+
+  const context = canvas.getContext('2d');
+  context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+  canvas.toBlob(async (blob) => {
+    if (!blob) {
+      alert('Gagal mengambil foto. Silakan coba lagi.');
+      return;
+    }
+
+    const photo = new File(
+      [blob],
+      `receipt-${Date.now()}.jpg`,
+      { type: 'image/jpeg' }
+    );
+
+    closeCamera();
+
+    // Foto langsung diteruskan ke proses AI Scan Receipt.
+    await handleReceiptScan(photo);
+  }, 'image/jpeg', 0.85);
+}
+
 /* ---------- Scan struk ---------- */
 
-async function handleReceiptScan() {
+async function handleReceiptScan(selectedFile = null) {
   const fileInput = document.querySelector('#receipt-file');
   const button = document.querySelector('#scan-btn');
   const message = document.querySelector('#scan-message');
 
-  const file = fileInput.files[0];
+  const file = selectedFile || fileInput.files[0];
 
   if (!file) {
     message.className = 'message error';
