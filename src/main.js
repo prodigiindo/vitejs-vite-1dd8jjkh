@@ -294,7 +294,7 @@ async function renderDashboard(session) {
           <h2>📸 AI Scan Receipt</h2>
           <p>Foto struk belanja, biarkan AI membaca transaksinya.</p>
 
-          <input id="receipt-file" type="file" accept="image/*" />
+          <input id="receipt-file" type="file" accept="image/*" capture="environment"/>
 
           <button id="scan-btn" type="button">Scan Struk dengan AI</button>
 
